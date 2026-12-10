@@ -47,10 +47,16 @@ button:focus-visible{outline:3px solid var(--entry);outline-offset:2px}
 .sky{position:relative;width:100%;overflow:hidden}
 .sky svg.path{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 .mapbar{position:fixed;top:0;inset-inline:0;z-index:5;padding:calc(var(--safe-t) + 10px) 18px 10px;
-  display:flex;justify-content:space-between;align-items:baseline;color:#fff;
+  display:flex;justify-content:space-between;align-items:center;color:#fff;
   background:rgba(8,12,40,.72);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);pointer-events:none}
-.mapbar h1{margin:0;font-family:var(--display);font-weight:700;font-size:34px;line-height:1;letter-spacing:.5px}
-.mapbar .total{font-size:15px;opacity:.92}
+.mapbar h1{margin:0;font-family:var(--display);font-weight:700;font-size:32px;line-height:1;letter-spacing:.5px;white-space:nowrap}
+.mapbar .total{font-size:15px;opacity:.92;white-space:nowrap}
+.mapside{display:flex;align-items:center;gap:12px}
+.upd{pointer-events:auto;width:40px;height:40px;border-radius:12px;display:flex;align-items:center;justify-content:center;
+  background:rgba(255,255,255,.13);color:#fff}
+.upd svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.upd.spin svg{animation:spin 1s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
 .mapbar .total b{color:var(--gold);font-weight:600}
 .tierhead{position:absolute;inset-inline:0;padding:0 22px}
 .tierhead h2{margin:0;font-family:var(--display);font-weight:700;font-size:64px;line-height:.9}
@@ -190,7 +196,8 @@ button:focus-visible{outline:3px solid var(--entry);outline-offset:2px}
 <body>
 
 <section id="map" class="screen" aria-label="מפת שלבים">
-  <div class="mapbar"><h1>סודוקו בגובה רב</h1><div class="total" id="total"></div></div>
+  <div class="mapbar"><h1>סודוקו בגובה רב</h1><div class="mapside"><div class="total" id="total"></div>
+    <button class="upd" id="upd" aria-label="עדכונים"><svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v5h-5"/></svg></button></div></div>
   <div class="sky" id="sky"></div>
 </section>
 
@@ -339,7 +346,7 @@ function renderMap(animateFrom){
   place(from);
   const total=Object.values(save.res).reduce((a,r)=>a+r.stars,0);
   const solved=Object.keys(save.res).length;
-  $("total").innerHTML=`<b>★ ${total}</b>&nbsp;&nbsp; ${solved} מתוך ${STAGES.length} פתורים`;
+  $("total").innerHTML=`<b>★ ${total}</b>&nbsp;&nbsp; ${solved}/${STAGES.length} פתורים`;
   const map=$("map");
   const target=nodePos[cur].top - map.clientHeight*0.55;
   map.scrollTop=Math.max(0, (from!==cur? nodePos[from].top - map.clientHeight*0.55 : target));
@@ -693,6 +700,40 @@ if("serviceWorker" in navigator && location.protocol.startsWith("http")){
     document.addEventListener("visibilitychange",()=>{ if(!document.hidden) check(); });
   }).catch(()=>{});
 }
+
+/* ---------------- "check for update" button on the map ---------------- */
+// progress lives in localStorage, which an update never touches; only the app files are replaced
+const BUILD = {"at": "10.12.2026 בשעה 23:40"};
+const hadController = !!(navigator.serviceWorker && navigator.serviceWorker.controller);
+let newVersionReady=false;              // a newer version took over in the background since this page loaded
+if(navigator.serviceWorker) navigator.serviceWorker.addEventListener("controllerchange",()=>{ if(hadController) newVersionReady=true; });
+function reloadUpdated(){ persist(); try{ sessionStorage.setItem("updated","1"); }catch(e){} location.reload(); }
+async function checkUpdate(){
+  const btn=$("upd");
+  if(!navigator.onLine){ toast("אין אינטרנט כרגע. אפשר לבדוק כשתהיה רשת."); return; }
+  if(newVersionReady){ reloadUpdated(); return; }
+  const reg= navigator.serviceWorker && await navigator.serviceWorker.getRegistration().catch(()=>null);
+  if(!reg){ toast("לא הצלחתי לבדוק עכשיו. כדאי לנסות שוב עוד רגע."); return; }
+  btn.classList.add("spin");
+  try{ await reg.update(); }
+  catch(e){ btn.classList.remove("spin"); toast("לא הצלחתי לבדוק. כדאי לנסות שוב כשהרשת יציבה."); return; }
+  const nw=reg.installing||reg.waiting;
+  if(!nw){ btn.classList.remove("spin");
+    if(newVersionReady){ reloadUpdated(); return; }       // it installed itself while we were checking
+    toast("יש לך כבר את הגרסה האחרונה."); return; }
+  toast("מוריד גרסה חדשה…");
+  const done=await new Promise(res=>{
+    const t=setTimeout(()=>res(false),25000);
+    const step=()=>{ if(nw.state==="activated"){ clearTimeout(t); res(true); } else if(nw.state==="redundant"){ clearTimeout(t); res(false); } };
+    nw.addEventListener("statechange",step); step();
+  });
+  btn.classList.remove("spin");
+  if(done) reloadUpdated(); else toast("ההורדה לא הסתיימה. כדאי לנסות שוב כשהרשת יציבה.");
+}
+$("upd").onclick=()=>sheet({title:"עדכונים",
+  text:`הגרסה שלך מ־${BUILD.at}.<br>עדכון לא מוחק כלום: שלבים פתורים, כוכבים ולוחות באמצע נשמרים.`,
+  buttons:[{label:"בדיקת עדכון", primary:true, action:checkUpdate}, {label:"סגירה", action:()=>{}}]});
+try{ if(sessionStorage.getItem("updated")){ sessionStorage.removeItem("updated"); setTimeout(()=>toast("המשחק עודכן. כל ההתקדמות נשמרה."),400); } }catch(e){}
 </script>
 </body>
 </html>
