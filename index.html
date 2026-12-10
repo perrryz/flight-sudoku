@@ -553,7 +553,13 @@ $("scrim").addEventListener("click",e=>{ if(e.target===$("scrim")){ /* tap outsi
 let rT; window.addEventListener("resize",()=>{ clearTimeout(rT); rT=setTimeout(()=>{ if($("map").classList.contains("on")) renderMap(); },150); });
 showMap();
 if("serviceWorker" in navigator && location.protocol.startsWith("http")){
-  navigator.serviceWorker.register("sw.js").catch(()=>{});
+  // ask for a new version on every open and every return to the screen; offline this just fails quietly.
+  // a new version is downloaded in the background and shows the next time the app is opened.
+  navigator.serviceWorker.register("sw.js").then(reg=>{
+    const check=()=>reg.update().catch(()=>{});
+    check();
+    document.addEventListener("visibilitychange",()=>{ if(!document.hidden) check(); });
+  }).catch(()=>{});
 }
 </script>
 </body>
