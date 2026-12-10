@@ -183,7 +183,7 @@ button:focus-visible{outline:3px solid var(--entry);outline-offset:2px}
       <button class="tool" id="tUndo"><svg viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg>ביטול</button>
       <button class="tool" id="tErase"><svg viewBox="0 0 24 24"><path d="M20 20H9L4 15a2 2 0 0 1 0-3l8-8a2 2 0 0 1 3 0l5 5a2 2 0 0 1 0 3l-8 8"/><path d="M7 11l7 7"/></svg>מחיקה</button>
       <button class="tool" id="tPencil" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M4 20l1-5L16 4l4 4L9 19z"/><path d="M13.5 6.5l4 4"/></svg><span id="pencilLbl">עיפרון</span></button>
-      <button class="tool" id="tNotes"><svg viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="17" height="17" rx="2"/><path d="M9.2 3.5v17M14.8 3.5v17M3.5 9.2h17M3.5 14.8h17"/></svg>מילוי הערות</button>
+      <button class="tool" id="tNotes"><svg viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="17" height="17" rx="2"/><path d="M9.2 3.5v17M14.8 3.5v17M3.5 9.2h17M3.5 14.8h17"/></svg><span id="notesLbl">מילוי הערות</span></button>
       <button class="tool" id="tHint"><svg viewBox="0 0 24 24"><path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.5 10.9c.6.4 1 1.1 1 1.8V16h5v-.3c0-.7.4-1.4 1-1.8A6 6 0 0 0 12 3z"/></svg><span>רמז<span class="cnt" id="hintCnt"></span></span></button>
     </div>
     <div class="pad" id="pad"></div>
@@ -390,6 +390,7 @@ function render(){
     k.querySelector("small").textContent= left>0? left : "";
     k.classList.toggle("done", left<=0); });
   $("hintCnt").textContent = G.st.hints? ` (${G.st.hints})` : "";
+  $("notesLbl").textContent = hasNotes()? "ניקוי הערות" : "מילוי הערות";
 }
 function snapshot(cells){ return cells.map(i=>({i, v:val(i), n:G.st.n[i], h:G.st.h.includes(i)})); }
 function pushUndo(cells){ undoStack.push(snapshot(cells)); if(undoStack.length>300) undoStack.shift(); }
@@ -434,11 +435,17 @@ $("tErase").onclick=()=>{ if(G.sel<0){ toast("קודם בוחרים משבצת �
 function setPencil(on){ if(G) G.pencil=on; $("tPencil").setAttribute("aria-pressed",on); $("pad").classList.toggle("pencil",on);
   $("pencilLbl").textContent= on? "עיפרון פועל" : "עיפרון"; }
 $("tPencil").onclick=()=>setPencil(!G.pencil);
+const hasNotes=()=>G.st.n.some(m=>m);
 $("tNotes").onclick=()=>{
+  if(hasNotes()){                        // second job of the same button: wipe every pencil note
+    const withN=[]; for(let i=0;i<81;i++) if(G.st.n[i]) withN.push(i);
+    pushUndo(withN); withN.forEach(i=>G.st.n[i]=0);
+    afterChange(); toast("כל ההערות נמחקו. ״ביטול״ מחזיר אותן."); return;
+  }
   const cells=[]; for(let i=0;i<81;i++) if(!val(i)) cells.push(i);
   pushUndo(cells);
   for(const i of cells){ let m=0x1FF; for(const j of PEERS[i]) if(val(j)) m&=~(1<<(val(j)-1)); G.st.n[i]=m; }
-  afterChange(); toast("כל המשבצות הריקות קיבלו את האפשרויות שלהן.");
+  afterChange(); toast("כל המשבצות הריקות קיבלו את האפשרויות שלהן. ״ביטול״ מוחק אותן.");
 };
 $("tHint").onclick=()=>{
   let i=G.sel;

@@ -1,4 +1,4 @@
-const CACHE = "sudoku-96176bb67d";
+const CACHE = "sudoku-705d5eb36b";
 const FILES = ["./", "index.html", "manifest.webmanifest", "icon-180.png", "icon-192.png", "icon-512.png"];
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));
