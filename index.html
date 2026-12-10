@@ -19,7 +19,7 @@
   --ink:#17213A; --ink-soft:#56627A; --paper:#F2F5FA; --card:#FFFFFF;
   --rule:#C9D2E1; --rule-strong:#26324D;
   --entry:#1F5FBF; --hint:#0E7C62; --sel:#BCD6F5; --zone:#E7EFF9; --same:#CFE0F6;
-  --bad:#C22F3A; --bad-bg:#FBE1E4; --btn:#E6EBF3; --btn-ink:#17213A;
+  --bad:#C22F3A; --bad-bg:#FBE1E4; --ok-bg:#CDEFD9; --btn:#E6EBF3; --btn-ink:#17213A;
   --gold:#E2A93B; --sheet:#FFFFFF; --scrim:rgba(14,21,44,.45);
   --safe-t:env(safe-area-inset-top,0px); --safe-b:env(safe-area-inset-bottom,0px);
   --display:"Karantina",system-ui,sans-serif;
@@ -30,7 +30,7 @@
     --ink:#E4EAF6; --ink-soft:#9AA6C2; --paper:#0E1530; --card:#151F3D;
     --rule:#2A3758; --rule-strong:#7F8DB4;
     --entry:#8CB9FF; --hint:#5BD3AE; --sel:#2D4B80; --zone:#1B2749; --same:#25406D;
-    --bad:#FF7F88; --bad-bg:#4A1D2B; --btn:#1D2948; --btn-ink:#E4EAF6;
+    --bad:#FF7F88; --bad-bg:#4A1D2B; --ok-bg:#1E5A44; --btn:#1D2948; --btn-ink:#E4EAF6;
     --sheet:#18223F; --scrim:rgba(3,6,18,.6);
   }
 }
@@ -100,7 +100,12 @@ button:focus-visible{outline:3px solid var(--entry);outline-offset:2px}
 .gbar .ttl span{font-size:13px;opacity:.85}
 .iconbtn{display:flex;align-items:center;gap:6px;height:44px;padding:0 10px;border-radius:12px;font-size:15px}
 .iconbtn svg{width:22px;height:22px}
-.clock{min-width:72px;text-align:center;font-variant-numeric:tabular-nums;font-size:16px;opacity:.9}
+.clockbox{min-width:72px;text-align:center;line-height:1.2}
+.clock{font-variant-numeric:tabular-nums;font-size:16px;opacity:.9}
+.miss{font-size:12.5px;font-weight:600;font-variant-numeric:tabular-nums}
+.miss:empty{display:none}
+.miss.bump{animation:bump .45s ease-out}
+@keyframes bump{0%{transform:scale(1)}35%{transform:scale(1.35)}100%{transform:scale(1)}}
 .gmain{flex:1;width:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;
   gap:14px;padding:10px 10px calc(var(--safe-b) + 10px)}
 .board{--size:min(calc(100vw - 20px),calc(100vh - 290px - var(--safe-t) - var(--safe-b)),540px);
@@ -116,6 +121,10 @@ button:focus-visible{outline:3px solid var(--entry);outline-offset:2px}
 .cell.same{background:var(--same)}
 .cell.sel{background:var(--sel)}
 .cell.bad{background:var(--bad-bg);color:var(--bad)}
+.cell.shake{animation:shake .38s ease-out}
+@keyframes shake{0%,100%{transform:none}20%{transform:translateX(-4px)}45%{transform:translateX(4px)}70%{transform:translateX(-2px)}}
+.cell.okflash{animation:okflash .7s ease-out}
+@keyframes okflash{0%{background:var(--ok-bg)}}
 .notes{position:absolute;inset:2px;display:grid;grid-template:repeat(3,1fr)/repeat(3,1fr);
   font-size:calc(var(--size) / 9 * .27);color:var(--ink-soft);font-weight:500}
 .notes span{display:flex;align-items:center;justify-content:center}
@@ -154,7 +163,7 @@ button:focus-visible{outline:3px solid var(--entry);outline-offset:2px}
 .sheet .acts button.primary{background:var(--entry);color:#fff}
 @media (prefers-color-scheme: dark){.sheet .acts button.primary{color:#0E1530}}
 @media (prefers-reduced-motion: reduce){
-  .node.current::after,.wave .cell,.sheet{animation:none}
+  .node.current::after,.wave .cell,.sheet,.cell.shake,.cell.okflash,.miss.bump{animation:none}
   .plane.fly{transition:none}
 }
 </style>
@@ -172,7 +181,7 @@ button:focus-visible{outline:3px solid var(--entry);outline-offset:2px}
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>מפה
     </button>
     <div class="ttl"><b id="gTier"></b><span id="gStage"></span></div>
-    <div class="clock" id="clock">0:00</div>
+    <div class="clockbox"><div class="clock" id="clock">0:00</div><div class="miss" id="miss"></div></div>
     <button class="iconbtn" id="more" aria-label="אפשרויות">
       <svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>
     </button>
@@ -338,8 +347,9 @@ let undoStack=[];
 function openStage(i){
   const s=STAGES[i];
   let st=save.play[i];
-  if(!st){ st={v:s.p, n:Array(81).fill(0), h:[], t:0, hints:0, fails:0}; save.play[i]=st; persist(); }
-  G={i, s, st, sel:-1, pencil:false, marked:new Set(), full: st.v.indexOf("0")<0};
+  if(!st){ st={v:s.p, n:Array(81).fill(0), h:[], t:0, hints:0, fails:0, miss:0}; save.play[i]=st; persist(); }
+  st.miss=st.miss||0;
+  G={i, s, st, sel:-1, pencil:false, marked:new Set(), locked:false};
   undoStack=[];
   const t=TIERS[s.ti];
   const gb=document.querySelector(".gbar");
@@ -352,6 +362,32 @@ function openStage(i){
   setPencil(false);
   $("map").classList.remove("on"); $("game").classList.add("on");
   buildBoard(); render(); startClock();
+  if(!save.mode) chooseMode(true);
+}
+
+/* ---------------- check mode: at the end, or instantly with a mistake limit ---------------- */
+const MAXMISS=3;
+const instant=()=>save.mode==="instant";
+function chooseMode(first){
+  sheet({title: first? "איך לבדוק את הלוח?" : "מתי לבדוק?",
+    text:"<b>מיד:</b> כל מספר נבדק כשמכניסים אותו. מספר שגוי נצבע באדום, ומותר לטעות 3 פעמים בשלב."
+      +"<br><b>בסוף:</b> הלוח נבדק כשהוא מלא, בלי הגבלת טעויות."
+      +(first? "<br>אפשר להחליף בכל רגע מהכפתור ⋯ למעלה." : ""),
+    buttons:[
+      {label:"בדיקה מיידית, עד 3 טעויות", primary:true, action:()=>setMode("instant")},
+      {label:"בדיקה בסוף השלב", action:()=>setMode("end")},
+    ]});
+}
+function setMode(m){
+  const changed=save.mode && save.mode!==m;
+  save.mode=m; persist(); G.marked.clear(); render(); resume();
+  if(changed) toast(m==="instant"? "מעכשיו כל מספר נבדק מיד. מותרות 3 טעויות בשלב." : "מעכשיו הלוח נבדק כשהוא מלא.");
+}
+function failStage(){
+  clearTimeout(G.chk); stopClock();
+  const i=G.i; delete save.play[i]; persist();
+  sheet({title:"שלוש טעויות", text:"השלב נגמר. מתחילים אותו מחדש עם לוח נקי, ושוב מותרות 3 טעויות.",
+    buttons:[{label:"התחלה מחדש", primary:true, action:()=>openStage(i)}, {label:"למפה", action:()=>showMap()}]});
 }
 function buildBoard(){
   let h="";
@@ -371,7 +407,9 @@ function render(){
   const sel=G.sel, sv= sel>=0? val(sel):0;
   const hintSet=new Set(G.st.h);
   const counts=Array(10).fill(0);
-  for(let i=0;i<81;i++) counts[val(i)]++;
+  const inst=instant();
+  // in instant mode a red (wrong) digit doesn't count as placed
+  for(let i=0;i<81;i++) if(!inst || val(i)===+G.s.s[i]) counts[val(i)]++;
   for(let i=0;i<81;i++){
     const el=cellEl(i), v=val(i); let cls="cell";
     if(isGiven(i)) cls+=" given"; else if(hintSet.has(i)) cls+=" hinted";
@@ -380,7 +418,7 @@ function render(){
       else if(sv && v===sv) cls+=" same";
       else if(ROW(i)===ROW(sel)||COL(i)===COL(sel)||BOX(i)===BOX(sel)) cls+=" zone";
     }
-    if(G.marked.has(i)) cls+=" bad";
+    if(G.marked.has(i) || (inst && v && v!==+G.s.s[i])) cls+=" bad";
     el.className=cls;
     if(v){ el.textContent=v; }
     else if(G.st.n[i]){ let h='<span class="notes">'; for(let d=1;d<=9;d++){ const on=G.st.n[i]>>(d-1)&1; h+=`<span class="${on&&d===sv?"hl":""}">${on?d:""}</span>`; } el.innerHTML=h+"</span>"; }
@@ -391,11 +429,13 @@ function render(){
     k.classList.toggle("done", left<=0); });
   $("hintCnt").textContent = G.st.hints? ` (${G.st.hints})` : "";
   $("notesLbl").textContent = hasNotes()? "ניקוי הערות" : "מילוי הערות";
+  $("miss").textContent = inst? `טעויות ${G.st.miss}/${MAXMISS}` : "";
 }
 function snapshot(cells){ return cells.map(i=>({i, v:val(i), n:G.st.n[i], h:G.st.h.includes(i)})); }
 function pushUndo(cells){ undoStack.push(snapshot(cells)); if(undoStack.length>300) undoStack.shift(); }
-function place(i,d,asHint){
-  const affected=[i,...PEERS[i].filter(j=>!val(j)&&(G.st.n[j]>>(d-1)&1))];
+function place(i,d,asHint,keepPeerNotes){
+  // a known-wrong digit (instant mode) must not wipe that digit from the neighbours' notes
+  const affected= keepPeerNotes? [i] : [i,...PEERS[i].filter(j=>!val(j)&&(G.st.n[j]>>(d-1)&1))];
   pushUndo(affected);
   setVal(i,d); G.st.n[i]=0;
   for(const j of affected) if(j!==i) G.st.n[j]&=~(1<<(d-1));
@@ -414,13 +454,23 @@ function inputDigit(d){
   if(!G) return;
   const i=G.sel;
   if(i<0){ toast("קודם בוחרים משבצת בלוח."); return; }
-  if(isGiven(i)) return;
+  if(isGiven(i)||G.locked) return;
   if(G.pencil){
     if(val(i)) return;
     pushUndo([i]); G.st.n[i]^=1<<(d-1);
+  } else if(val(i)===d){
+    clearCell(i);
+  } else if(instant()){
+    const right= d===+G.s.s[i];
+    place(i,d,false,!right);
+    if(!right) G.st.miss++;
+    afterChange();
+    const el=cellEl(i); el.classList.add(right?"okflash":"shake");
+    if(!right){ const m=$("miss"); m.classList.remove("bump"); void m.offsetWidth; m.classList.add("bump"); }
+    if(G.st.miss>=MAXMISS){ G.locked=true; setTimeout(failStage, reduceMotion?50:550); }
+    return;
   } else {
-    if(val(i)===d){ clearCell(i); }
-    else place(i,d,false);
+    place(i,d,false);
   }
   afterChange();
 }
@@ -484,7 +534,7 @@ window.addEventListener("pagehide",()=>{ stopClock(); persist(); });
 
 /* ---------------- check & sheets ---------------- */
 function sheet({title,text,stars,buttons}){
-  stopClock();
+  stopClock(); clearTimeout(toastT); $("toast").classList.remove("on");   // never cover the sheet's buttons
   let h=`<h3>${title}</h3>`;
   if(stars!=null) h+=`<div class="bigstars" aria-label="${stars} כוכבים מתוך 3">${"★".repeat(stars)}<i>${"★".repeat(3-stars)}</i></div>`;
   if(text) h+=`<p>${text}</p>`;
@@ -496,6 +546,7 @@ function sheet({title,text,stars,buttons}){
 function resume(){ if($("game").classList.contains("on")) startClock(); }
 function checkBoard(){
   const wrong=[]; for(let i=0;i<81;i++) if(val(i)!==+G.s.s[i]) wrong.push(i);
+  if(wrong.length && instant()){ toast(wrong.length===1? "נשארה משבצת אדומה לתקן." : `נשארו ${wrong.length} משבצות אדומות לתקן.`); return; }
   if(wrong.length){
     G.st.fails++; persist();
     // she is already fixing cells we marked: just say how many are left
@@ -511,7 +562,8 @@ function checkBoard(){
     return;
   }
   stopClock();
-  const penalty=G.st.hints+(G.st.fails?1:0);   // a wrong full board costs one star once, not per retry
+  // each hint and each instant-mode mistake costs a star; a wrong full board costs one star once, not per retry
+  const penalty=G.st.hints+G.st.miss+(G.st.fails?1:0);
   const stars= penalty===0?3 : penalty<=2?2 : 1;
   const i=G.i, prev=save.res[i];
   save.res[i]={stars:Math.max(stars,prev?prev.stars:0), t: prev? Math.min(prev.t,G.st.t) : G.st.t};
@@ -522,7 +574,8 @@ function checkBoard(){
   const s=G.s, t=TIERS[s.ti];
   const lastInTier = s.k===t.stages.length;
   const isLast = i===STAGES.length-1;
-  const failTxt= G.st.fails? "עם תיקון אחרי בדיקה" : "בלי טעויות";
+  const failTxt= G.st.miss===1? "טעות אחת" : G.st.miss? `${G.st.miss} טעויות`
+    : G.st.fails? "עם תיקון אחרי בדיקה" : "בלי טעויות";
   let title="פתרת!", text=`הלוח נכון. זמן: ${fmt(G.st.t)}, ${hintsTxt}, ${failTxt}.`;
   if(isLast){
     const left=STAGES.length-Object.keys(save.res).length;
@@ -544,8 +597,9 @@ $("more").onclick=()=>{
   ];
   if(hasNext && !save.res[i]) buttons.push({label:"דילוג לשלב הבא", action:()=>{ save.skip[i]=true; persist(); openStage(i+1);
       toast(`שלב ${i+1} נשמר במפה, אפשר לחזור אליו מתי שרוצים.`); }});
+  buttons.push({label: instant()? "מעבר לבדיקה בסוף השלב" : "מעבר לבדיקה מיידית (עד 3 טעויות)", action:()=>setMode(instant()?"end":"instant")});
   buttons.push({label:"חזרה ללוח", primary:true, action:resume});
-  sheet({title:"אפשרויות", text:"", buttons});
+  sheet({title:"אפשרויות", text: instant()? "עכשיו: בדיקה מיידית, עד 3 טעויות בשלב." : "עכשיו: בדיקה בסוף השלב.", buttons});
 };
 $("scrim").addEventListener("click",e=>{ if(e.target===$("scrim")){ /* tap outside = same as last button */ const bs=$("sheet").querySelectorAll("button"); bs[bs.length-1].click(); } });
 
