@@ -19,7 +19,7 @@
   --ink:#17213A; --ink-soft:#56627A; --paper:#F2F5FA; --card:#FFFFFF;
   --rule:#C9D2E1; --rule-strong:#26324D;
   --entry:#1F5FBF; --hint:#0E7C62; --sel:#BCD6F5; --zone:#E7EFF9; --same:#CFE0F6;
-  --bad:#C22F3A; --bad-bg:#FBE1E4; --ok-bg:#CDEFD9; --btn:#E6EBF3; --btn-ink:#17213A;
+  --bad:#C22F3A; --bad-bg:#FBE1E4; --ok-bg:#CDEFD9; --glow:#FFD98A; --btn:#E6EBF3; --btn-ink:#17213A;
   --gold:#E2A93B; --sheet:#FFFFFF; --scrim:rgba(14,21,44,.45);
   --safe-t:env(safe-area-inset-top,0px); --safe-b:env(safe-area-inset-bottom,0px);
   --display:"Karantina",system-ui,sans-serif;
@@ -30,7 +30,7 @@
     --ink:#E4EAF6; --ink-soft:#9AA6C2; --paper:#0E1530; --card:#151F3D;
     --rule:#2A3758; --rule-strong:#7F8DB4;
     --entry:#8CB9FF; --hint:#5BD3AE; --sel:#2D4B80; --zone:#1B2749; --same:#25406D;
-    --bad:#FF7F88; --bad-bg:#4A1D2B; --ok-bg:#1E5A44; --btn:#1D2948; --btn-ink:#E4EAF6;
+    --bad:#FF7F88; --bad-bg:#4A1D2B; --ok-bg:#1E5A44; --glow:#8C6A1C; --btn:#1D2948; --btn-ink:#E4EAF6;
     --sheet:#18223F; --scrim:rgba(3,6,18,.6);
   }
 }
@@ -125,6 +125,21 @@ button:focus-visible{outline:3px solid var(--entry);outline-offset:2px}
 @keyframes shake{0%,100%{transform:none}20%{transform:translateX(-4px)}45%{transform:translateX(4px)}70%{transform:translateX(-2px)}}
 .cell.okflash{animation:okflash .7s ease-out}
 @keyframes okflash{0%{background:var(--ok-bg)}}
+.cell.glow{z-index:1;animation:glow .65s ease-out;animation-delay:var(--cd,0ms)}
+@keyframes glow{35%{background:var(--glow);transform:scale(1.08)}}
+.key.pop{animation:keypop .65s ease-out}
+@keyframes keypop{30%{transform:scale(1.18);background:var(--glow);opacity:1}}
+.cheer{position:fixed;left:0;right:0;z-index:15;text-align:center;pointer-events:none;opacity:0;
+  font-family:var(--display);font-weight:700;font-size:68px;line-height:1;color:#F7C548;
+  text-shadow:-2px -2px 0 #5A3A00,2px -2px 0 #5A3A00,-2px 2px 0 #5A3A00,2px 2px 0 #5A3A00,0 8px 22px rgba(0,0,0,.35)}
+.cheer.big{font-size:92px}
+.cheer.small{font-size:46px}
+.cheer.go{animation:cheer 1.05s cubic-bezier(.2,.9,.3,1.25) forwards}
+@keyframes cheer{0%{opacity:0;transform:scale(.4) translateY(14px)}18%{opacity:1;transform:scale(1.14)}34%{transform:scale(1)}
+  72%{opacity:1;transform:translateY(-16px)}100%{opacity:0;transform:translateY(-36px)}}
+.spark{position:fixed;width:8px;height:8px;margin:-4px 0 0 -4px;border-radius:2px;z-index:16;pointer-events:none;
+  animation:spark .85s cubic-bezier(.1,.7,.3,1) forwards}
+@keyframes spark{to{transform:translate(var(--dx),var(--dy)) rotate(220deg) scale(.35);opacity:0}}
 .notes{position:absolute;inset:2px;display:grid;grid-template:repeat(3,1fr)/repeat(3,1fr);
   font-size:calc(var(--size) / 9 * .27);color:var(--ink-soft);font-weight:500}
 .notes span{display:flex;align-items:center;justify-content:center}
@@ -153,6 +168,8 @@ button:focus-visible{outline:3px solid var(--entry);outline-offset:2px}
 .scrim.on{display:flex}
 .sheet{width:min(100%,520px);background:var(--sheet);color:var(--ink);border-radius:22px 22px 0 0;
   padding:26px 22px calc(var(--safe-b) + 20px);animation:up .28s cubic-bezier(.2,.8,.3,1)}
+@keyframes glowcalm{35%{background:var(--glow)}}
+@keyframes cheercalm{15%,70%{opacity:1}100%{opacity:0}}
 @keyframes up{from{transform:translateY(100%)}to{transform:none}}
 .sheet h3{margin:0;font-family:var(--display);font-weight:700;font-size:52px;line-height:.95}
 .sheet p{margin:10px 0 0;font-size:17px;line-height:1.5;color:var(--ink-soft)}
@@ -163,7 +180,9 @@ button:focus-visible{outline:3px solid var(--entry);outline-offset:2px}
 .sheet .acts button.primary{background:var(--entry);color:#fff}
 @media (prefers-color-scheme: dark){.sheet .acts button.primary{color:#0E1530}}
 @media (prefers-reduced-motion: reduce){
-  .node.current::after,.wave .cell,.sheet,.cell.shake,.cell.okflash,.miss.bump{animation:none}
+  .node.current::after,.wave .cell,.sheet,.cell.shake,.cell.okflash,.miss.bump,.key.pop{animation:none}
+  .cell.glow{animation-name:glowcalm}
+  .cheer.go{animation-name:cheercalm}
   .plane.fly{transition:none}
 }
 </style>
@@ -201,6 +220,7 @@ button:focus-visible{outline:3px solid var(--entry);outline-offset:2px}
 
 <div class="scrim" id="scrim"><div class="sheet" id="sheet" role="dialog" aria-modal="true"></div></div>
 <div class="toast" id="toast" role="status"></div>
+<div class="cheer" id="cheer" aria-live="polite"></div>
 
 <script>
 "use strict";
@@ -349,7 +369,7 @@ function openStage(i){
   let st=save.play[i];
   if(!st){ st={v:s.p, n:Array(81).fill(0), h:[], t:0, hints:0, fails:0, miss:0}; save.play[i]=st; persist(); }
   st.miss=st.miss||0;
-  G={i, s, st, sel:-1, pencil:false, marked:new Set(), locked:false};
+  G={i, s, st, sel:-1, pencil:false, marked:new Set(), locked:false, fx:new Map()};
   undoStack=[];
   const t=TIERS[s.ti];
   const gb=document.querySelector(".gbar");
@@ -419,6 +439,8 @@ function render(){
       else if(ROW(i)===ROW(sel)||COL(i)===COL(sel)||BOX(i)===BOX(sel)) cls+=" zone";
     }
     if(G.marked.has(i) || (inst && v && v!==+G.s.s[i])) cls+=" bad";
+    const f=G.fx.get(i);                 // short effects (glow/flash/shake) survive re-renders until they end
+    if(f){ if(performance.now()<f.until) cls+=" "+f.cls; else G.fx.delete(i); }
     el.className=cls;
     if(v){ el.textContent=v; }
     else if(G.st.n[i]){ let h='<span class="notes">'; for(let d=1;d<=9;d++){ const on=G.st.n[i]>>(d-1)&1; h+=`<span class="${on&&d===sv?"hl":""}">${on?d:""}</span>`; } el.innerHTML=h+"</span>"; }
@@ -465,14 +487,70 @@ function inputDigit(d){
     place(i,d,false,!right);
     if(!right) G.st.miss++;
     afterChange();
-    const el=cellEl(i); el.classList.add(right?"okflash":"shake");
+    effect([[i, right?"okflash":"shake", right?700:400, 0]]);
+    if(right) celebrate(i);
     if(!right){ const m=$("miss"); m.classList.remove("bump"); void m.offsetWidth; m.classList.add("bump"); }
     if(G.st.miss>=MAXMISS){ G.locked=true; setTimeout(failStage, reduceMotion?50:550); }
     return;
   } else {
     place(i,d,false);
+    afterChange(); celebrate(i); return;
   }
   afterChange();
+}
+
+/* ---------------- dopamine: finished row / column / box / digit ---------------- */
+// effect(list of [cell, class, ms, delayMs]): (re)start a short animation on cells, even if it ran there before
+function effect(list){
+  const now=performance.now();
+  for(const [i,cls] of list) cellEl(i).classList.remove(cls);
+  void $("board").offsetWidth;
+  for(const [i,cls,ms,delay] of list){ cellEl(i).style.setProperty("--cd", delay+"ms"); G.fx.set(i,{cls, until:now+ms+delay}); }
+  render();
+}
+const UNIT_OF={r:ROW, c:COL, b:BOX};
+function unitDone(cells){
+  // instant mode: all 9 correct. end mode: all 9 filled and different (says nothing about the solution)
+  let seen=0;
+  for(const j of cells){ const v=val(j); if(!v || (instant() && v!==+G.s.s[j])) return false;
+    if(seen>>v&1) return false; seen|=1<<v; }
+  return true;
+}
+function celebrate(i){
+  if(G.st.v.indexOf("0")<0) return;               // whole board full: the finale takes over
+  const r=ROW(i), c=COL(i), d=val(i);
+  const units=[["r","שורה"],["c","טור"],["b","ריבוע"]].map(([k,name])=>{
+    const cells=[]; for(let j=0;j<81;j++) if(UNIT_OF[k](j)===UNIT_OF[k](i)) cells.push(j);
+    return {cells,name}; }).filter(u=>unitDone(u.cells));
+  let placed=0; for(let j=0;j<81;j++) if(val(j)===d && (!instant()||d===+G.s.s[j])) placed++;
+  const digitDone= placed===9;
+  if(!units.length && !digitDone) return;
+  const list=[];
+  for(const u of units) for(const j of u.cells){
+    const dist=Math.max(Math.abs(ROW(j)-r),Math.abs(COL(j)-c));
+    list.push([j,"glow",650,dist*55]); }
+  if(list.length) effect(list);
+  if(digitDone){ const k=$("pad").querySelector(`[data-d="${d}"]`); k.classList.remove("pop"); void k.offsetWidth; k.classList.add("pop"); }
+  if(units.length) cheer(units.length===1? units[0].name+"!" : units.length===2? "כפול!" : "משולש!", units.length===1?"":"big");
+  else cheer(`כל ה־${d} במקום!`, "small");
+  burst(i, units.length? 10+units.length*8 : 12);
+}
+function cheer(text, size){
+  const el=$("cheer"), br=$("board").getBoundingClientRect();
+  el.textContent=text; el.className="cheer "+size;
+  el.style.top=(br.top+br.height*0.40)+"px";
+  void el.offsetWidth; el.classList.add("go");
+}
+function burst(i,n){
+  if(reduceMotion) return;
+  const r=cellEl(i).getBoundingClientRect(), x=r.left+r.width/2, y=r.top+r.height/2;
+  const cols=["#F2B93B","#FF8FA3","#7CC8FF","#8FE0A8","#C9A7FF"];
+  for(let k=0;k<n;k++){
+    const s=document.createElement("i"); s.className="spark";
+    const a=Math.random()*Math.PI*2, dd=36+Math.random()*95;
+    s.style.cssText=`left:${x}px;top:${y}px;background:${cols[k%cols.length]};--dx:${(Math.cos(a)*dd).toFixed(0)}px;--dy:${(Math.sin(a)*dd).toFixed(0)}px`;
+    document.body.appendChild(s); setTimeout(()=>s.remove(),900);
+  }
 }
 $("pad").addEventListener("click",e=>{ const k=e.target.closest(".key"); if(k) inputDigit(+k.dataset.d); });
 $("board").addEventListener("click",e=>{ const c=e.target.closest(".cell"); if(!c) return; G.sel=+c.dataset.i; render(); });
@@ -508,7 +586,7 @@ $("tHint").onclick=()=>{
     i=best;
   }
   place(i,+G.s.s[i],true); G.st.hints++; G.sel=i;
-  afterChange();
+  afterChange(); celebrate(i);
 };
 document.addEventListener("keydown",e=>{
   if(!$("game").classList.contains("on")||$("scrim").classList.contains("on")) return;

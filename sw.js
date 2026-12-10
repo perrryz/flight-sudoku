@@ -1,4 +1,4 @@
-const CACHE = "sudoku-746c76ee9d";
+const CACHE = "sudoku-2889e9e9be";
 const FILES = ["./", "index.html", "manifest.webmanifest", "icon-180.png", "icon-192.png", "icon-512.png"];
 self.addEventListener("install", e => {
   // cache:"reload" skips the browser's HTTP cache so an update never re-caches the old page
